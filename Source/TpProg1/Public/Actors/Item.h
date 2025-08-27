@@ -19,19 +19,19 @@ public:
 	virtual void Tick(float DeltaTime) override;
 
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Properties")
-	int healthPoints;
+	int HealthPoints;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Properties")
-	int experiencePoints;
+	int ExperiencePoints;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Properties", meta = (ClampMin = "0.0", ClampMax = "100.0", UIMin = "0.0", UIMax = "100.0", ToolTip = "Durability of the item"))
-	float durability;
+	float Durability;
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadWrite, Category = "Properties")
-	FString description;
+	FString Description;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Properties")
-	FString rarity;
+	FString Rarity;
 
 protected:
 	// Called when the game starts or when spawned
