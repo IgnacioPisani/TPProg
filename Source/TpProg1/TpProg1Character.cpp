@@ -1,133 +1,212 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
-#include "TpProg1Character.h"
-#include "Engine/LocalPlayer.h"
-#include "Camera/CameraComponent.h"
-#include "Components/CapsuleComponent.h"
-#include "GameFramework/CharacterMovementComponent.h"
-#include "GameFramework/SpringArmComponent.h"
-#include "GameFramework/Controller.h"
-#include "EnhancedInputComponent.h"
-#include "EnhancedInputSubsystems.h"
-#include "InputActionValue.h"
-#include "TpProg1.h"
+#include "TpProg1Character.h" // Incluye el header de la clase para poder definir sus funciones
+#include "Engine/LocalPlayer.h" // Permite acceder a informacion del jugador local
+#include "Camera/CameraComponent.h" // Necesario para usar la camara en tercera persona
+#include "Components/CapsuleComponent.h" // Necesario para usar el componente capsula (colision)
+#include "GameFramework/CharacterMovementComponent.h" // Acceso al movimiento del Character
+#include "GameFramework/SpringArmComponent.h" // Permite el uso del brazo de camara (CameraBoom)
+#include "GameFramework/Controller.h" // Para controlar rotacion e input del jugador
+#include "EnhancedInputComponent.h" // Permite el sistema de Input mejorado (Enhanced Input)
+#include "EnhancedInputSubsystems.h" // Subsistema para manejar los mapeos de input
+#include "InputActionValue.h" // Tipo de dato usado por Enhanced Input para manejar valores de accion
+#include "TpProg1.h" // Header del proyecto (logs, defines, etc.)
 
+// ===================== CONSTRUCTOR =====================
 ATpProg1Character::ATpProg1Character()
 {
-	// Set size for collision capsule
-	GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
-		
-	// Don't rotate when the controller rotates. Let that just affect the camera.
-	bUseControllerRotationPitch = false;
-	bUseControllerRotationYaw = false;
-	bUseControllerRotationRoll = false;
+    // Configura el tamano de la capsula de colision del personaje 
+    GetCapsuleComponent()->InitCapsuleSize(42.f, 96.0f);
 
-	// Configure character movement
-	GetCharacterMovement()->bOrientRotationToMovement = true;
-	GetCharacterMovement()->RotationRate = FRotator(0.0f, 500.0f, 0.0f);
+    // Desactiva la rotacion automatica del personaje al rotar el controlador
+    // Permite que solo la camara rote, no el cuerpo del Character
+    bUseControllerRotationPitch = false;
+    bUseControllerRotationYaw = false;
+    bUseControllerRotationRoll = false;
 
-	// Note: For faster iteration times these variables, and many more, can be tweaked in the Character Blueprint
-	// instead of recompiling to adjust them
-	GetCharacterMovement()->JumpZVelocity = 500.f;
-	GetCharacterMovement()->AirControl = 0.35f;
-	GetCharacterMovement()->MaxWalkSpeed = 500.f;
-	GetCharacterMovement()->MinAnalogWalkSpeed = 20.f;
-	GetCharacterMovement()->BrakingDecelerationWalking = 2000.f;
-	GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
+    // Configura que el personaje se oriente automaticamente hacia la direccion de movimiento
+    GetCharacterMovement()->bOrientRotationToMovement = true;
 
-	// Create a camera boom (pulls in towards the player if there is a collision)
-	CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
-	CameraBoom->SetupAttachment(RootComponent);
-	CameraBoom->TargetArmLength = 400.0f;
-	CameraBoom->bUsePawnControlRotation = true;
+    // Establece la velocidad de rotacion del personaje para seguir la direccion de movimiento
+    GetCharacterMovement()->RotationRate = FRotator(0.0f, 500.0f, 0.0f);
 
-	// Create a follow camera
-	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
-	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
-	FollowCamera->bUsePawnControlRotation = false;
+    // Velocidad vertical al saltar (Z). 
+    GetCharacterMovement()->JumpZVelocity = 500.f;
 
-	// Note: The skeletal mesh and anim blueprint references on the Mesh component (inherited from Character) 
-	// are set in the derived blueprint asset named ThirdPersonCharacter (to avoid direct content references in C++)
+    // Control en el aire: porcentaje de movimiento que puedes aplicar mientras saltas (0–1)
+    GetCharacterMovement()->AirControl = 0.35f;
+
+    // Velocidad maxima de caminata en el suelo
+    GetCharacterMovement()->MaxWalkSpeed = 500.f;
+
+    // Velocidad minima para movimiento analogico (joystick). 
+    GetCharacterMovement()->MinAnalogWalkSpeed = 20.f;
+
+    // Desaceleracion al soltar el movimiento en el suelo
+    GetCharacterMovement()->BrakingDecelerationWalking = 2000.f;
+
+    // Desaceleracion cuando cae. Util para ajustar la caida tras un salto
+    GetCharacterMovement()->BrakingDecelerationFalling = 1500.0f;
+
+    // Crea un "Camera Boom" (brazo de camara) para mantener la camara a una distancia del personaje
+    CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
+    // Adjunta el brazo de camara al componente raiz (RootComponent del Character)
+    CameraBoom->SetupAttachment(RootComponent);
+    // Distancia de la camara respecto al personaje (en cm). 
+    CameraBoom->TargetArmLength = 400.0f;
+    // Permite que la camara rote siguiendo el control del jugador
+    CameraBoom->bUsePawnControlRotation = true;
+
+    // Crea la camara de seguimiento (FollowCamera)
+    FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
+    // La camara se adjunta a la punta del CameraBoom para seguir su posicion
+    FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
+    // Desactiva la rotacion automatica de la camara basada en el movimiento del personaje
+    FollowCamera->bUsePawnControlRotation = false;
+
+    // Setear variables de velocidad
+    bFastSpeed = false;
+    NormalSpeed = 500.0f;
+    FastSpeed = 1000.0f;
 }
 
+// ===================== INPUT =====================
 void ATpProg1Character::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 {
-	// Set up action bindings
-	if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
-		
-		// Jumping
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
-		EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
+    // Configura las acciones de input del jugador usando el sistema Enhanced Input
+    if (UEnhancedInputComponent* EnhancedInputComponent = Cast<UEnhancedInputComponent>(PlayerInputComponent)) {
 
-		// Moving
-		EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ATpProg1Character::Move);
-		EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ATpProg1Character::Look);
+        // Accion de salto: al presionar -> Jump(), al soltar -> StopJumping()
+        EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Started, this, &ACharacter::Jump);
+        EnhancedInputComponent->BindAction(JumpAction, ETriggerEvent::Completed, this, &ACharacter::StopJumping);
 
-		// Looking
-		EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ATpProg1Character::Look);
-	}
-	else
-	{
-		UE_LOG(LogTpProg1, Error, TEXT("'%s' Failed to find an Enhanced Input component! This template is built to use the Enhanced Input system. If you intend to use the legacy system, then you will need to update this C++ file."), *GetNameSafe(this));
-	}
+        // Accion de movimiento: recibe un vector2D de direccion (X,Y)
+        EnhancedInputComponent->BindAction(MoveAction, ETriggerEvent::Triggered, this, &ATpProg1Character::Move);
+
+        // Accion de mirar con el mouse/joystick: rota camara/Character
+        EnhancedInputComponent->BindAction(MouseLookAction, ETriggerEvent::Triggered, this, &ATpProg1Character::Look);
+
+        // Accion de mirar generica (puede venir de otro dispositivo)
+        EnhancedInputComponent->BindAction(LookAction, ETriggerEvent::Triggered, this, &ATpProg1Character::Look);
+
+        // Accion de mostrar mensaje
+        EnhancedInputComponent->BindAction(ShowMessageAction, ETriggerEvent::Started, this, &ATpProg1Character::DoShowMessage);
+
+        // Accion de cambiar velocidad
+        EnhancedInputComponent->BindAction(ChangeSpeedAction, ETriggerEvent::Started, this, &ATpProg1Character::DoChangeSpeed);
+
+        // Accion de salto extra
+        EnhancedInputComponent->BindAction(ExtraJumpAction, ETriggerEvent::Started, this, &ATpProg1Character::DoExtraJump);
+    }
+    else
+    {
+        // Mensaje de error si no se encuentra un EnhancedInputComponent
+        // Sucede si intentas usar el sistema viejo de Input sin actualizar este codigo
+        UE_LOG(LogTpProg1, Error, TEXT("'%s' Failed to find an Enhanced Input component! This template is built to use the Enhanced Input system. If you intend to use the legacy system, then you will need to update this C++ file."), *GetNameSafe(this));
+    }
 }
 
+// ===================== MOVIMIENTO =====================
 void ATpProg1Character::Move(const FInputActionValue& Value)
 {
-	// input is a Vector2D
-	FVector2D MovementVector = Value.Get<FVector2D>();
+    // Convierte el input en un vector 2D (X = lateral, Y = adelante/atras)
+    FVector2D MovementVector = Value.Get<FVector2D>();
 
-	// route the input
-	DoMove(MovementVector.X, MovementVector.Y);
+    // Envia el input al metodo interno que aplica el movimiento real
+    DoMove(MovementVector.X, MovementVector.Y);
 }
 
 void ATpProg1Character::Look(const FInputActionValue& Value)
 {
-	// input is a Vector2D
-	FVector2D LookAxisVector = Value.Get<FVector2D>();
+    // Convierte el input en un vector 2D (X = yaw, Y = pitch)
+    FVector2D LookAxisVector = Value.Get<FVector2D>();
 
-	// route the input
-	DoLook(LookAxisVector.X, LookAxisVector.Y);
+    // Envia el input al metodo interno que aplica la rotacion
+    DoLook(LookAxisVector.X, LookAxisVector.Y);
 }
 
 void ATpProg1Character::DoMove(float Right, float Forward)
 {
-	if (GetController() != nullptr)
-	{
-		// find out which way is forward
-		const FRotator Rotation = GetController()->GetControlRotation();
-		const FRotator YawRotation(0, Rotation.Yaw, 0);
+    // Verifica que el personaje tenga un controlador antes de mover
+    if (GetController() != nullptr)
+    {
+        // Obtiene la rotacion actual del controlador (camara)
+        const FRotator Rotation = GetController()->GetControlRotation();
+        // Crea un rotador solo con el Yaw (rotacion horizontal)
+        const FRotator YawRotation(0, Rotation.Yaw, 0);
 
-		// get forward vector
-		const FVector ForwardDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
+        // Calcula el vector de direccion frontal (X) basado en el yaw
+        const FVector ForwardDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::X);
 
-		// get right vector 
-		const FVector RightDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
+        // Calcula el vector de direccion lateral (Y) basado en el yaw
+        const FVector RightDirection = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
 
-		// add movement 
-		AddMovementInput(ForwardDirection, Forward);
-		AddMovementInput(RightDirection, Right);
-	}
+        // Aplica movimiento en direccion frontal y lateral con intensidad Forward/Right
+        AddMovementInput(ForwardDirection, Forward);
+        AddMovementInput(RightDirection, Right);
+    }
 }
 
 void ATpProg1Character::DoLook(float Yaw, float Pitch)
 {
-	if (GetController() != nullptr)
-	{
-		// add yaw and pitch input to controller
-		AddControllerYawInput(Yaw);
-		AddControllerPitchInput(Pitch);
-	}
+    // Verifica que el controlador exista antes de rotar
+    if (GetController() != nullptr)
+    {
+        // Aplica rotacion horizontal (Yaw) a la camara/Character
+        AddControllerYawInput(Yaw);
+        // Aplica rotacion vertical (Pitch) para mirar arriba/abajo
+        AddControllerPitchInput(Pitch);
+    }
 }
 
+// ===================== SALTO =====================
 void ATpProg1Character::DoJumpStart()
 {
-	// signal the character to jump
-	Jump();
+    // Llama a Jump() para iniciar el salto
+    Jump();
 }
 
 void ATpProg1Character::DoJumpEnd()
 {
-	// signal the character to stop jumping
-	StopJumping();
+    // Llama a StopJumping() para terminar el salto si se mantiene presionado
+    StopJumping();
+}
+
+void ATpProg1Character::DoShowMessage()
+{
+    // Muestra un mensaje en pantalla
+    GEngine->AddOnScreenDebugMessage(-1, 2.f, FColor::Green, TEXT("Message"));
+}
+
+void ATpProg1Character::DoChangeSpeed()
+{
+    // Setea el valor contrario en el booleano
+    bFastSpeed = !bFastSpeed;
+    // Si esta en true activa la maxima velocidad
+
+    if (bFastSpeed)
+    {
+        GetCharacterMovement()->MaxWalkSpeed = FastSpeed;
+        if (GEngine)
+        {
+            GEngine->AddOnScreenDebugMessage(-1, 2.0f, FColor::Yellow,
+                TEXT("Max Speed activated!"));
+        }
+    }
+    // Si esta en falso vuelve a la velocidad normal
+
+    else
+    {
+        GetCharacterMovement()->MaxWalkSpeed = NormalSpeed;
+        if (GEngine)
+        {
+            GEngine->AddOnScreenDebugMessage(-1, 2.0f, FColor::Blue,
+                TEXT("Normal Speed"));
+        }
+    }
+}
+void ATpProg1Character::DoExtraJump()
+{
+    // Salto extra
+    LaunchCharacter(FVector(0, 0, 800), false, true);
 }

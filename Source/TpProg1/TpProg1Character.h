@@ -1,96 +1,121 @@
 // Copyright Epic Games, Inc. All Rights Reserved.
 
-#pragma once
+#pragma once // Evita que el header se incluya varias veces en el mismo archivo de compilacion
+#include "CoreMinimal.h" // Incluye las cabeceras basicas y tipos esenciales de Unreal Engine
+#include "GameFramework/Character.h" // Incluye la clase base ACharacter que proporciona funcionalidad de personaje jugable
+#include "Logging/LogMacros.h"// Incluye macros para crear categorias de log (mensajes de depuracion)
+#include "TpProg1Character.generated.h"// Genera codigo adicional necesario para el sistema de reflection y blueprints de Unreal
+class USpringArmComponent;// Declaracion adelantada de la clase USpringArmComponent (brazo de camara)
+class UCameraComponent;// Declaracion adelantada de la clase UCameraComponent (camara)
+class UInputAction;// Declaracion adelantada de la clase UInputAction (acciones de entrada)
+struct FInputActionValue;// Declaracion adelantada de la estructura FInputActionValue (valor de entrada de una accion)
 
-#include "CoreMinimal.h"
-#include "GameFramework/Character.h"
-#include "Logging/LogMacros.h"
-#include "TpProg1Character.generated.h"
+DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);// Declara una categoria de log externa llamada LogTemplateCharacter para depuracion
 
-class USpringArmComponent;
-class UCameraComponent;
-class UInputAction;
-struct FInputActionValue;
 
-DECLARE_LOG_CATEGORY_EXTERN(LogTemplateCharacter, Log, All);
+UCLASS(abstract)// Macro que define esta clase como un UCLASS abstracta
 
-/**
- *  A simple player-controllable third person character
- *  Implements a controllable orbiting camera
- */
-UCLASS(abstract)
-class ATpProg1Character : public ACharacter
+class ATpProg1Character : public ACharacter// Declaracion de la clase ATpProg1Character que hereda de ACharacter
 {
+	// Macro que genera codigo necesario para reflection, serializacion y blueprint
 	GENERATED_BODY()
 
-	/** Camera boom positioning the camera behind the character */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	// Componente SpringArm que posiciona la camara detras del personaje, visible en editor, solo lectura en blueprint
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	USpringArmComponent* CameraBoom;
 
-	/** Follow camera */
-	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category="Components", meta = (AllowPrivateAccess = "true"))
+	// Componente de camara que sigue al personaje, visible en editor, solo lectura en blueprint
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Components", meta = (AllowPrivateAccess = "true"))
 	UCameraComponent* FollowCamera;
-	
-protected:
 
-	/** Jump Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
+protected:
+	// Accion de entrada para saltar, editable en editor
+	UPROPERTY(EditAnywhere, Category = "Input")
 	UInputAction* JumpAction;
 
-	/** Move Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
+	// Accion de entrada para moverse, editable en editor
+	UPROPERTY(EditAnywhere, Category = "Input")
 	UInputAction* MoveAction;
 
-	/** Look Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
+	// Accion de entrada para mirar/cambiar camara, editable en editor
+	UPROPERTY(EditAnywhere, Category = "Input")
 	UInputAction* LookAction;
 
-	/** Mouse Look Input Action */
-	UPROPERTY(EditAnywhere, Category="Input")
+	// Accion de entrada especifica para mirar con mouse, editable en editor
+	UPROPERTY(EditAnywhere, Category = "Input")
 	UInputAction* MouseLookAction;
 
-public:
+	// Accion de entrada para mostrar mensajes, editable en editor
+	UPROPERTY(EditAnywhere, Category = "Input")
+	UInputAction* ShowMessageAction;
 
-	/** Constructor */
-	ATpProg1Character();	
+	// Accion de entrada para cambiar velocidad, editable en editor
+	UPROPERTY(EditAnywhere, Category = "Input")
+	UInputAction* ChangeSpeedAction;
+
+	// Accion de entrada para salto extra, editable en editor
+	UPROPERTY(EditAnywhere, Category = "Input")
+	UInputAction* ExtraJumpAction;
+
+	// Booleano que indica si el personaje va a velocidad rapida, solo lectura en blueprint
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "Speed")
+	bool bFastSpeed;
+
+	// Velocidad normal del personaje, editable y modificable en blueprint
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Speed")
+	float NormalSpeed;
+
+	// Velocidad rapida del personaje, editable y modificable en blueprint
+	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Speed")
+	float FastSpeed;
+
+public:
+	ATpProg1Character();// Constructor de la clase
 
 protected:
-
-	/** Initialize input action bindings */
+	// Funcion que inicializa el mapeo de entradas del jugador, override de ACharacter
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
 protected:
-
-	/** Called for movement input */
+	// Funcion que se llama cuando hay entrada de movimiento
 	void Move(const FInputActionValue& Value);
 
-	/** Called for looking input */
+	// Funcion que se llama cuando hay entrada de mirar/camara
 	void Look(const FInputActionValue& Value);
 
 public:
-
-	/** Handles move inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
+	// Funcion blueprint-callable para mover el personaje, puede ser llamada desde UI o controles
+	UFUNCTION(BlueprintCallable, Category = "Input")
 	virtual void DoMove(float Right, float Forward);
 
-	/** Handles look inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
+	// Funcion blueprint-callable para mirar/cambiar camara
+	UFUNCTION(BlueprintCallable, Category = "Input")
 	virtual void DoLook(float Yaw, float Pitch);
 
-	/** Handles jump pressed inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
+	// Funcion blueprint-callable para iniciar salto
+	UFUNCTION(BlueprintCallable, Category = "Input")
 	virtual void DoJumpStart();
 
-	/** Handles jump pressed inputs from either controls or UI interfaces */
-	UFUNCTION(BlueprintCallable, Category="Input")
+	// Funcion blueprint-callable para terminar salto
+	UFUNCTION(BlueprintCallable, Category = "Input")
 	virtual void DoJumpEnd();
 
-public:
+	// Funcion blueprint-callable para mostrar mensajes
+	UFUNCTION(BlueprintCallable, Category = "Input")
+	virtual void DoShowMessage();
 
-	/** Returns CameraBoom subobject **/
+	// Funcion blueprint-callable para cambiar la velocidad del personaje
+	UFUNCTION(BlueprintCallable, Category = "Input")
+	virtual void DoChangeSpeed();
+
+	// Funcion blueprint-callable para realizar un salto extra
+	UFUNCTION(BlueprintCallable, Category = "Input")
+	virtual void DoExtraJump();
+
+public:
+	// Funcion inline que devuelve el puntero al CameraBoom
 	FORCEINLINE class USpringArmComponent* GetCameraBoom() const { return CameraBoom; }
 
-	/** Returns FollowCamera subobject **/
+	// Funcion inline que devuelve el puntero al FollowCamera
 	FORCEINLINE class UCameraComponent* GetFollowCamera() const { return FollowCamera; }
 };
-
